@@ -240,11 +240,13 @@ with tab1:
         elif not fixtures:
             st.warning("Bu tarih aralığında maç bulunamadı.")
 
-        else:
+                else:
             st.success(
                 f"{len(fixtures)} maç bulundu."
             )
-st.session_state["fixtures"] = fixtures
+
+            st.session_state["fixtures"] = fixtures
+
             for match in fixtures:
 
                 home = match["teams"]["home"]["name"]
