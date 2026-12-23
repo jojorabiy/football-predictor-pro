@@ -15,8 +15,18 @@ st.set_page_config(
     layout="wide"
 )
 
+
 st.title("⚽ FOOTBALL PREDICTOR PRO")
+
+st.markdown("""
+<h2 style="color:#20C997;">
+    Hoş Geldin, JOJORABIT 👑
+</h2>
+<p>Football Predictor Pro'ya hoş geldin!</p>
+""", unsafe_allow_html=True)
+
 st.caption("Profesyonel Futbol Analiz Platformu v2.2")
+
 
 BASE_URL = (
     "https://raw.githubusercontent.com/"
