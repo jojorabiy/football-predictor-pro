@@ -15,7 +15,7 @@ st.set_page_config(
 )
 
 st.title("⚽ FOOTBALL PREDICTOR PRO")
-st.caption("Professional Football Match Analysis")
+st.caption("Football Match Analysis & Prediction")
 
 # ==========================================
 # 2. API AYARLARI
@@ -78,14 +78,30 @@ def api_request(endpoint, params):
         return None, "API yanıtı okunamadı."
 
 # ==========================================
-# 4. FİKSTÜR SİSTEMİ
+# 4. OTOMATİK SEZON HESAPLAMA
+# ==========================================
+
+def get_season(selected_date):
+
+    if selected_date.month >= 7:
+        return selected_date.year
+
+    return selected_date.year - 1
+
+# ==========================================
+# 5. OTOMATİK FİKSTÜR
 # ==========================================
 
 def get_fixtures(league_id, start_date, end_date):
 
+    if end_date < start_date:
+        return None, "Bitiş tarihi başlangıçtan önce olamaz."
+
+    season = get_season(start_date)
+
     params = {
         "league": league_id,
-        "season": 2024,
+        "season": season,
         "from": str(start_date),
         "to": str(end_date),
         "timezone": "Europe/Istanbul"
@@ -94,7 +110,7 @@ def get_fixtures(league_id, start_date, end_date):
     return api_request("/fixtures", params)
 
 # ==========================================
-# 5. SON 5 MAÇ İSTATİSTİKLERİ
+# 6. SON 5 MAÇ İSTATİSTİKLERİ
 # ==========================================
 
 def get_last5_stats(team_id, before_date, season):
@@ -104,9 +120,6 @@ def get_last5_stats(team_id, before_date, season):
 
     all_matches = []
     errors = []
-
-    # Ücretsiz planın erişebildiği sezonları dene.
-    # LAST parametresi kesinlikle kullanılmıyor.
 
     seasons_to_check = [season, season - 1]
 
@@ -137,8 +150,6 @@ def get_last5_stats(team_id, before_date, season):
 
         return None, "Geçmiş maç bulunamadı."
 
-    # Sadece tamamlanmış maçlar
-
     finished = []
 
     for match in all_matches:
@@ -156,14 +167,10 @@ def get_last5_stats(team_id, before_date, season):
 
         finished.append(match)
 
-    # Tarihe göre sırala
-
     finished.sort(
         key=lambda x: x["fixture"]["date"],
         reverse=True
     )
-
-    # Tekrarlanan maçları kaldır
 
     unique_matches = []
     seen = set()
@@ -180,7 +187,7 @@ def get_last5_stats(team_id, before_date, season):
     last_matches = unique_matches[:5]
 
     if not last_matches:
-        return None, "Tamamlanmış maç bulunamadı."
+        return None, "Tamamlanmış geçmiş maç bulunamadı."
 
     scored = 0
     conceded = 0
@@ -212,7 +219,7 @@ def get_last5_stats(team_id, before_date, season):
     }, None
 
 # ==========================================
-# 6. POISSON TAHMİN MOTORU
+# 7. POISSON TAHMİN MOTORU
 # ==========================================
 
 def poisson(mean, goals):
@@ -280,33 +287,40 @@ def predict(home_xg, away_xg):
     return home, draw, away, over, btts, top_scores
 
 # ==========================================
-# 7. KENAR MENÜ
+# 8. KENAR MENÜ
 # ==========================================
 
-st.sidebar.title("⚙️ FOOTBALL SETTINGS")
+st.sidebar.title("⚙️ AYARLAR")
 
 league_name = st.sidebar.selectbox(
     "Lig seçimi",
     list(LEAGUES.keys())
 )
 
+today = date.today()
+
 start_date = st.sidebar.date_input(
     "Başlangıç tarihi",
-    value=date(2024, 8, 1)
+    value=today
 )
 
 end_date = st.sidebar.date_input(
     "Bitiş tarihi",
-    value=date(2024, 8, 10)
+    value=today + timedelta(days=7)
 )
 
+selected_season = get_season(start_date)
+
 st.sidebar.info(
-    "Veri sezonu: 2024. "
-    "Güncel sezon henüz etkin değil."
+    f"Seçilen sezon: {selected_season}/{selected_season + 1}"
+)
+
+st.sidebar.caption(
+    "Sezon erişimi API hesabının planına bağlıdır."
 )
 
 # ==========================================
-# 8. SEKMELER
+# 9. SEKMELER
 # ==========================================
 
 tab1, tab2, tab3 = st.tabs([
@@ -316,7 +330,7 @@ tab1, tab2, tab3 = st.tabs([
 ])
 
 # ==========================================
-# 9. FİKSTÜR EKRANI
+# 10. FİKSTÜR EKRANI
 # ==========================================
 
 with tab1:
@@ -327,9 +341,7 @@ with tab1:
 
     if end_date < start_date:
 
-        st.error(
-            "Bitiş tarihi başlangıç tarihinden önce olamaz."
-        )
+        st.error("Tarih aralığını kontrol et.")
 
     elif st.button(
         "🔄 FİKSTÜRLERİ GETİR",
@@ -348,18 +360,19 @@ with tab1:
 
             st.error(error)
 
-        elif not fixtures:
-
             st.session_state["fixtures"] = []
+
+        elif not fixtures:
 
             st.warning(
                 "Bu tarih aralığında maç bulunamadı."
             )
 
+            st.session_state["fixtures"] = []
+
         else:
 
             st.session_state["fixtures"] = fixtures
-
             st.session_state["fixture_league"] = league_name
 
             st.success(
@@ -409,7 +422,7 @@ with tab1:
                     st.write("Maç henüz başlamadı.")
 
 # ==========================================
-# 10. OTOMATİK MAÇ ANALİZİ
+# 11. MAÇ TAHMİNİ
 # ==========================================
 
 with tab2:
@@ -463,7 +476,7 @@ with tab2:
             away_id = match["teams"]["away"]["id"]
 
             with st.spinner(
-                "Son 5 maç analiz ediliyor..."
+                "Takım istatistikleri analiz ediliyor..."
             ):
 
                 home_stats, home_error = get_last5_stats(
@@ -481,20 +494,16 @@ with tab2:
             if home_error or away_error:
 
                 if home_error:
-
                     st.error(
                         f"{home_team}: {home_error}"
                     )
 
                 if away_error:
-
                     st.error(
                         f"{away_team}: {away_error}"
                     )
 
             else:
-
-                # Beklenen gol hesaplaması
 
                 home_xg = max(
                     0.05,
@@ -517,15 +526,11 @@ with tab2:
                     away_xg
                 )
 
-                st.success(
-                    "Analiz başarıyla tamamlandı!"
-                )
+                st.success("Analiz tamamlandı!")
 
                 st.subheader(
                     f"{home_team} - {away_team}"
                 )
-
-                # TAKIM İSTATİSTİKLERİ
 
                 st.subheader("📊 Son 5 Maç İstatistikleri")
 
@@ -565,78 +570,36 @@ with tab2:
                     f'{away_stats["conceded"]:.2f}'
                 )
 
-                # BEKLENEN GOL
-
                 st.subheader("⚽ Beklenen Gol")
 
                 c1, c2 = st.columns(2)
 
-                c1.metric(
-                    home_team,
-                    f"{home_xg:.2f}"
-                )
-
-                c2.metric(
-                    away_team,
-                    f"{away_xg:.2f}"
-                )
-
-                # 1X2
+                c1.metric(home_team, f"{home_xg:.2f}")
+                c2.metric(away_team, f"{away_xg:.2f}")
 
                 st.subheader("🏆 1X2 Tahmini")
 
                 c1, c2, c3 = st.columns(3)
 
-                c1.metric(
-                    "1 - Ev sahibi",
-                    f"%{home * 100:.1f}"
-                )
-
-                c2.metric(
-                    "X - Beraberlik",
-                    f"%{draw * 100:.1f}"
-                )
-
-                c3.metric(
-                    "2 - Deplasman",
-                    f"%{away * 100:.1f}"
-                )
-
-                # ALT ÜST
+                c1.metric("1 - Ev sahibi", f"%{home*100:.1f}")
+                c2.metric("X - Beraberlik", f"%{draw*100:.1f}")
+                c3.metric("2 - Deplasman", f"%{away*100:.1f}")
 
                 st.subheader("🥅 Alt / Üst 2.5")
 
                 c1, c2 = st.columns(2)
 
-                c1.metric(
-                    "Üst 2.5",
-                    f"%{over * 100:.1f}"
-                )
-
-                c2.metric(
-                    "Alt 2.5",
-                    f"%{(1 - over) * 100:.1f}"
-                )
-
-                # KG
+                c1.metric("Üst 2.5", f"%{over*100:.1f}")
+                c2.metric("Alt 2.5", f"%{(1-over)*100:.1f}")
 
                 st.subheader("🤝 Karşılıklı Gol")
 
                 c1, c2 = st.columns(2)
 
-                c1.metric(
-                    "KG Var",
-                    f"%{btts * 100:.1f}"
-                )
+                c1.metric("KG Var", f"%{btts*100:.1f}")
+                c2.metric("KG Yok", f"%{(1-btts)*100:.1f}")
 
-                c2.metric(
-                    "KG Yok",
-                    f"%{(1 - btts) * 100:.1f}"
-                )
-
-                # DOĞRU SKOR
-
-                st.subheader("🎯 En Olası 5 Doğru Skor")
+                st.subheader("🎯 En Olası Doğru Skorlar")
 
                 for (h, a), probability in top:
 
@@ -649,27 +612,25 @@ with tab2:
                     )
 
                     st.caption(
-                        f"Olasılık: %{probability * 100:.2f}"
+                        f"Olasılık: %{probability*100:.2f}"
                     )
 
                 st.info(
-                    "Bu tahminler geçmiş maçların gol "
-                    "ortalamalarına dayalı Poisson modelidir. "
-                    "Kesin sonuç garantisi vermez."
+                    "Tahminler geçmiş maçların gol ortalamalarına "
+                    "dayalıdır. Kesin sonuç garantisi vermez."
                 )
 
 # ==========================================
-# 11. SİSTEM BİLGİSİ
+# 12. SİSTEM BİLGİSİ
 # ==========================================
 
 with tab3:
 
-    st.header("📊 Football Predictor Pro")
+    st.header("📊 FOOTBALL PREDICTOR PRO")
 
     st.subheader("Desteklenen Ligler")
 
     for league in LEAGUES:
-
         st.write("⚽", league)
 
     st.divider()
@@ -677,35 +638,36 @@ with tab3:
     st.subheader("Aktif Özellikler")
 
     st.write("""
-    ✅ Otomatik fikstür sorgulama
+    ✅ Otomatik fikstür
+
+    ✅ Otomatik sezon hesaplama
 
     ✅ Son 5 maç istatistikleri
 
     ✅ 1X2 tahminleri
 
-    ✅ Doğru skor olasılıkları
+    ✅ Doğru skor tahminleri
 
     ✅ Alt / Üst 2.5
 
     ✅ KG Var / Yok
 
-    ✅ Poisson tahmin motoru
+    ✅ Poisson tahmin modeli
     """)
 
     st.divider()
 
-    st.subheader("Gelecek Geliştirmeler")
+    st.subheader("Gelecek Özellikler")
 
     st.write("""
-    - Güncel sezon verileri
     - Canlı maç skorları
     - Canlı takım istatistikleri
-    - İç saha ve deplasman performansı
-    - Sakatlık ve kadro bilgileri
-    - Tahmin başarı oranı
-    - Geçmiş tahmin kayıtları
+    - Güncel kadro bilgileri
+    - Sakatlık bilgileri
+    - Tahmin geçmişi
+    - Başarı oranı hesaplama
     """)
 
     st.caption(
-        "Football Predictor Pro | Free Development Edition"
+        "Football Predictor Pro | Free Edition"
     )
