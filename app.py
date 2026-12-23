@@ -212,6 +212,7 @@ tab1, tab2, tab3 = st.tabs([
 ])
 
 # FIXTURES
+
 with tab1:
 
     st.header("📅 Otomatik Maç Fikstürleri")
@@ -240,27 +241,19 @@ with tab1:
         elif not fixtures:
             st.warning("Bu tarih aralığında maç bulunamadı.")
 
-                else:
-            st.success(
-                f"{len(fixtures)} maç bulundu."
-            )
+        else:
+            st.success(f"{len(fixtures)} maç bulundu.")
 
             st.session_state["fixtures"] = fixtures
 
             for match in fixtures:
-
                 home = match["teams"]["home"]["name"]
                 away = match["teams"]["away"]["name"]
-
                 kickoff = match["fixture"]["date"]
                 status = match["fixture"]["status"]["long"]
-
                 goals = match["goals"]
 
-                with st.expander(
-                    f"⚽ {home} - {away}"
-                ):
-
+                with st.expander(f"⚽ {home} - {away}"):
                     st.write("📅 Tarih:", kickoff)
                     st.write("🏆 Lig:", league_name)
                     st.write("📌 Durum:", status)
@@ -270,7 +263,6 @@ with tab1:
                             "Skor:",
                             f'{goals["home"]} - {goals["away"]}'
                         )
-
                     else:
                         st.write("Maç henüz başlamadı.")
 
