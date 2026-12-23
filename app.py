@@ -42,7 +42,7 @@ def get_fixtures(league_id, start_date, end_date):
 
     params = {
         "league": league_id,
-        "season": start_date.year,
+        "season": 2024,
         "from": str(start_date),
         "to": str(end_date),
         "timezone": "Europe/Istanbul"
