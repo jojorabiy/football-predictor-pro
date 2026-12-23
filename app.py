@@ -70,6 +70,65 @@ def get_fixtures(league_id, start_date, end_date):
         return None, str(e)
 
 
+def get_last5_stats(team_id, before_date):
+    if not API_KEY:
+        return None
+
+    headers = {
+        "x-apisports-key": API_KEY
+    }
+
+    params = {
+        "team": team_id,
+        "last": 5,
+        "season": 2024,
+        "to": before_date
+    }
+
+    try:
+        response = requests.get(
+            BASE_URL + "/fixtures",
+            headers=headers,
+            params=params,
+            timeout=25
+        )
+
+        response.raise_for_status()
+        matches = response.json().get("response", [])
+
+        scored = 0
+        conceded = 0
+        count = 0
+
+        for match in matches:
+            home_id = match["teams"]["home"]["id"]
+            goals_home = match["goals"]["home"]
+            goals_away = match["goals"]["away"]
+
+            if goals_home is None or goals_away is None:
+                continue
+
+            if home_id == team_id:
+                scored += goals_home
+                conceded += goals_away
+            else:
+                scored += goals_away
+                conceded += goals_home
+
+            count += 1
+
+        if count == 0:
+            return None
+
+        return {
+            "matches": count,
+            "scored": scored / count,
+            "conceded": conceded / count
+        }
+
+    except Exception:
+        return None
+
 def poisson(mean, goals):
     return (
         math.exp(-mean) *
