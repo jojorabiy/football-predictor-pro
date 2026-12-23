@@ -5,12 +5,9 @@ import csv
 import io
 import math
 import pandas as pd
+
 from datetime import date, timedelta
 from collections import defaultdict
-
-# ==========================================
-# FOOTBALL PREDICTOR PRO v2.1
-# ==========================================
 
 st.set_page_config(
     page_title="Football Predictor Pro",
@@ -18,31 +15,8 @@ st.set_page_config(
     layout="wide"
 )
 
-st.markdown("""
-<style>
-.stApp {
-    background-color: #0b1220;
-    color: white;
-}
-section[data-testid="stSidebar"] {
-    background-color: #111c2d;
-}
-div[data-testid="stMetric"] {
-    background-color: #17243a;
-    border-radius: 12px;
-    padding: 12px;
-    border: 1px solid #29415f;
-}
-</style>
-""", unsafe_allow_html=True)
-
 st.title("⚽ FOOTBALL PREDICTOR PRO")
-st.caption("Profesyonel Futbol Analiz Platformu")
-st.divider()
-
-# ==========================================
-# VERİ KAYNAĞI
-# ==========================================
+st.caption("Profesyonel Futbol Analiz Platformu v2.2")
 
 BASE_URL = (
     "https://raw.githubusercontent.com/"
@@ -61,13 +35,8 @@ LEAGUES = {
     "Fransa Ligue 1": "FRA_1_ligue-1"
 }
 
-# ==========================================
-# CSV İNDİRME
-# ==========================================
-
 @st.cache_data(ttl=3600)
 def download_csv(url):
-
     try:
         response = requests.get(url, timeout=30)
         response.raise_for_status()
@@ -103,13 +72,7 @@ def get_league_data(folder):
 
     return results or [], fixtures or [], None
 
-
-# ==========================================
-# TARİH VE SKOR
-# ==========================================
-
 def parse_date(value):
-
     if not value:
         return None
 
@@ -120,7 +83,6 @@ def parse_date(value):
 
 
 def get_score(match):
-
     try:
         home = match.get("ft_home")
         away = match.get("ft_away")
@@ -133,10 +95,6 @@ def get_score(match):
     except (ValueError, TypeError):
         return None, None
 
-
-# ==========================================
-# FİKSTÜR SİSTEMİ
-# ==========================================
 
 def get_matches(results, fixtures, start, end):
 
@@ -182,10 +140,6 @@ def get_matches(results, fixtures, start, end):
     )
 
 
-# ==========================================
-# GEÇMİŞ MAÇLAR
-# ==========================================
-
 def get_history(results, before_date):
 
     output = []
@@ -219,20 +173,10 @@ def get_history(results, before_date):
         reverse=True
     )
 
-# ==========================================
-# TAKIM İSTATİSTİKLERİ
-# ==========================================
 
-def get_team_stats(
-    team,
-    results,
-    before_date,
-    venue=None,
-    limit=5
-):
+def get_team_stats(team, results, before_date, venue=None, limit=5):
 
     history = get_history(results, before_date)
-
     selected = []
 
     for match in history:
@@ -254,20 +198,17 @@ def get_team_stats(
             conceded = match["hg"]
 
         if scored > conceded:
-            result = "G"
-            points = 3
+            points, result = 3, "G"
         elif scored == conceded:
-            result = "B"
-            points = 1
+            points, result = 1, "B"
         else:
-            result = "M"
-            points = 0
+            points, result = 0, "M"
 
         selected.append({
             "scored": scored,
             "conceded": conceded,
-            "result": result,
-            "points": points
+            "points": points,
+            "result": result
         })
 
     selected = selected[:limit]
@@ -288,10 +229,108 @@ def get_team_stats(
         "form": [x["result"] for x in selected]
     }
 
+def get_league_average(results, before_date):
 
-# ==========================================
-# POISSON TAHMİN MODELİ
-# ==========================================
+    history = get_history(results, before_date)
+
+    if not history:
+        return None
+
+    count = len(history)
+
+    return {
+        "home_goals": sum(x["hg"] for x in history) / count,
+        "away_goals": sum(x["ag"] for x in history) / count,
+        "total_goals": sum(
+            x["hg"] + x["ag"] for x in history
+        ) / count
+    }
+
+
+def calculate_elo(results, before_date):
+
+    history = get_history(results, before_date)
+
+    ratings = defaultdict(lambda: 1500.0)
+
+    for match in reversed(history):
+
+        home = match["home"]
+        away = match["away"]
+
+        home_rating = ratings[home] + 60
+        away_rating = ratings[away]
+
+        expected = 1 / (
+            1 + 10 ** ((away_rating - home_rating) / 400)
+        )
+
+        if match["hg"] > match["ag"]:
+            actual = 1
+        elif match["hg"] == match["ag"]:
+            actual = 0.5
+        else:
+            actual = 0
+
+        change = 20 * (actual - expected)
+
+        ratings[home] += change
+        ratings[away] -= change
+
+    return ratings
+
+
+def calculate_xg(
+    home_stats,
+    away_stats,
+    league_avg,
+    elo,
+    home_team,
+    away_team
+):
+
+    if league_avg is None:
+        return None, None
+
+    home_attack = (
+        home_stats["scored"] * 0.50
+        + league_avg["home_goals"] * 0.50
+    )
+
+    away_attack = (
+        away_stats["scored"] * 0.50
+        + league_avg["away_goals"] * 0.50
+    )
+
+    home_defense = (
+        away_stats["conceded"] * 0.50
+        + league_avg["home_goals"] * 0.50
+    )
+
+    away_defense = (
+        home_stats["conceded"] * 0.50
+        + league_avg["away_goals"] * 0.50
+    )
+
+    home_xg = (home_attack + home_defense) / 2
+    away_xg = (away_attack + away_defense) / 2
+
+    elo_difference = (
+        elo[home_team] + 60 - elo[away_team]
+    )
+
+    elo_factor = max(
+        0.85,
+        min(1.15, 1 + elo_difference / 3000)
+    )
+
+    home_xg *= elo_factor
+    away_xg /= elo_factor
+
+    return (
+        max(0.10, min(home_xg, 4.5)),
+        max(0.10, min(away_xg, 4.5))
+    )
 
 def poisson(mean, goals):
 
@@ -371,57 +410,12 @@ def predict(home_xg, away_xg):
     }
 
 
-# ==========================================
-# ELO TAKIM GÜCÜ
-# ==========================================
-
-def calculate_elo(results, before_date):
-
-    history = get_history(results, before_date)
-
-    ratings = defaultdict(lambda: 1500.0)
-
-    for match in reversed(history):
-
-        home = match["home"]
-        away = match["away"]
-
-        home_rating = ratings[home] + 60
-        away_rating = ratings[away]
-
-        expected = 1 / (
-            1 + 10 ** ((away_rating - home_rating) / 400)
-        )
-
-        if match["hg"] > match["ag"]:
-            actual = 1
-        elif match["hg"] == match["ag"]:
-            actual = 0.5
-        else:
-            actual = 0
-
-        change = 20 * (actual - expected)
-
-        ratings[home] += change
-        ratings[away] -= change
-
-    return ratings
-
-
-# ==========================================
-# İLK YARI TAHMİNİ
-# ==========================================
-
 def predict_first_half(home_xg, away_xg):
 
     return predict(
         home_xg * 0.45,
         away_xg * 0.45
     )
-
-# ==========================================
-# AYARLAR MENÜSÜ
-# ==========================================
 
 st.sidebar.title("⚙️ AYARLAR")
 
@@ -442,33 +436,22 @@ end_date = st.sidebar.date_input(
     value=today + timedelta(days=7)
 )
 
-if st.sidebar.button(
-    "🔄 VERİLERİ YÜKLE",
-    type="primary",
-    use_container_width=True
-):
+if st.sidebar.button("🔄 VERİLERİ YÜKLE"):
 
     if end_date < start_date:
-
         st.sidebar.error("Tarih aralığı hatalı.")
 
     else:
-
-        with st.spinner("Futbol verileri yükleniyor..."):
+        with st.spinner("Veriler yükleniyor..."):
 
             results, fixtures, error = get_league_data(
                 LEAGUES[league_name]
             )
 
         if error:
-
             st.sidebar.error(error)
 
-            st.session_state.pop("results", None)
-            st.session_state.pop("matches", None)
-
         else:
-
             matches = get_matches(
                 results,
                 fixtures,
@@ -484,11 +467,6 @@ if st.sidebar.button(
                 str(len(matches)) + " maç yüklendi."
             )
 
-
-# ==========================================
-# VERİLER
-# ==========================================
-
 results = st.session_state.get("results", [])
 matches = st.session_state.get("matches", [])
 
@@ -496,60 +474,35 @@ if st.session_state.get("selected_league") != league_name:
     results = []
     matches = []
 
-
-# ==========================================
-# SEKME MENÜSÜ
-# ==========================================
-
 tab1, tab2, tab3 = st.tabs([
     "📅 FİKSTÜRLER",
     "🎯 MAÇ ANALİZİ",
     "📊 TAKIM GÜÇLERİ"
 ])
 
-
-# ==========================================
-# FİKSTÜRLER
-# ==========================================
-
 with tab1:
 
     st.header("📅 MAÇ FİKSTÜRLERİ")
 
     if not matches:
+        st.info("Önce verileri yükleyin.")
 
-        st.info("Önce sol menüden verileri yükleyin.")
+    for match in matches:
 
-    else:
+        with st.expander(
+            match["home"] + " - " + match["away"]
+        ):
 
-        st.success(str(len(matches)) + " maç bulundu.")
+            st.write("Tarih:", match["date"])
+            st.write("Saat:", match["time"] or "Belirtilmemiş")
 
-        for match in matches:
+            if match["played"]:
+                st.success(
+                    f'Sonuç: {match["home_goals"]} - {match["away_goals"]}'
+                )
+            else:
+                st.info("Henüz oynanmadı.")
 
-            with st.expander(
-                match["home"] + " - " + match["away"]
-            ):
-
-                st.write("Tarih:", match["date"])
-                st.write("Saat:", match["time"] or "Belirtilmemiş")
-
-                if match["played"]:
-
-                    st.success(
-                        "Sonuç: "
-                        + str(match["home_goals"])
-                        + " - "
-                        + str(match["away_goals"])
-                    )
-
-                else:
-
-                    st.info("Henüz oynanmadı.")
-
-
-# ==========================================
-# MAÇ ANALİZİ
-# ==========================================
 
 with tab2:
 
@@ -562,9 +515,7 @@ with tab2:
 
     if not upcoming:
 
-        st.warning(
-            "Önce yaklaşan maçların fikstürünü yükleyin."
-        )
+        st.warning("Önce yaklaşan maçların fikstürünü yükleyin.")
 
     else:
 
@@ -572,9 +523,7 @@ with tab2:
             "Analiz edilecek maçı seçin",
             upcoming,
             format_func=lambda i: (
-                matches[i]["home"]
-                + " - "
-                + matches[i]["away"]
+                matches[i]["home"] + " - " + matches[i]["away"]
             )
         )
 
@@ -588,63 +537,43 @@ with tab2:
 
             home_team = match["home"]
             away_team = match["away"]
-
             match_date = date.fromisoformat(match["date"])
 
-            with st.spinner("Takımlar analiz ediliyor..."):
+            home_stats = get_team_stats(
+                home_team, results, match_date
+            )
 
-                home_stats = get_team_stats(
-                    home_team, results, match_date, "home", 5
-                )
+            away_stats = get_team_stats(
+                away_team, results, match_date
+            )
 
-                away_stats = get_team_stats(
-                    away_team, results, match_date, "away", 5
-                )
+            league_avg = get_league_average(
+                results, match_date
+            )
 
-                home_general = get_team_stats(
-                    home_team, results, match_date, None, 10
-                )
+            elo = calculate_elo(results, match_date)
 
-                away_general = get_team_stats(
-                    away_team, results, match_date, None, 10
-                )
+            if home_stats is None or away_stats is None:
+                st.error("Yeterli geçmiş maç verisi bulunamadı.")
 
-            if any(x is None for x in [
-                home_stats,
-                away_stats,
-                home_general,
-                away_general
-            ]):
-
-                st.error(
-                    "Yeterli geçmiş maç verisi bulunamadı."
-                )
+            elif league_avg is None:
+                st.error("Lig ortalaması hesaplanamadı.")
 
             else:
 
-                home_xg = max(
-                    0.05,
-                    (
-                        home_stats["scored"]
-                        + away_stats["conceded"]
-                    ) / 2
-                )
-
-                away_xg = max(
-                    0.05,
-                    (
-                        away_stats["scored"]
-                        + home_stats["conceded"]
-                    ) / 2
+                home_xg, away_xg = calculate_xg(
+                    home_stats,
+                    away_stats,
+                    league_avg,
+                    elo,
+                    home_team,
+                    away_team
                 )
 
                 prediction = predict(home_xg, away_xg)
-
                 first_half = predict_first_half(
                     home_xg, away_xg
                 )
-
-                elo = calculate_elo(results, match_date)
 
                 st.success("Analiz tamamlandı!")
 
@@ -652,35 +581,19 @@ with tab2:
                     home_team + " - " + away_team
                 )
 
-                st.divider()
-                st.subheader("⚽ BEKLENEN GOL (xG)")
+                st.subheader("⚽ BEKLENEN GOL")
 
                 c1, c2 = st.columns(2)
-
                 c1.metric(home_team, f"{home_xg:.2f}")
                 c2.metric(away_team, f"{away_xg:.2f}")
 
-                st.divider()
                 st.subheader("🏆 MAÇ SONUCU")
 
                 c1, c2, c3 = st.columns(3)
+                c1.metric("MS 1", f'%{prediction["home"]*100:.1f}')
+                c2.metric("MS X", f'%{prediction["draw"]*100:.1f}')
+                c3.metric("MS 2", f'%{prediction["away"]*100:.1f}')
 
-                c1.metric(
-                    "MS 1",
-                    f'%{prediction["home"]*100:.1f}'
-                )
-
-                c2.metric(
-                    "MS X",
-                    f'%{prediction["draw"]*100:.1f}'
-                )
-
-                c3.metric(
-                    "MS 2",
-                    f'%{prediction["away"]*100:.1f}'
-                )
-
-                st.divider()
                 st.subheader("🥅 ALT / ÜST")
 
                 for label, key in [
@@ -690,143 +603,71 @@ with tab2:
                 ]:
 
                     c1, c2 = st.columns(2)
-
                     c1.metric(
                         label + " ÜST",
                         f'%{prediction[key]*100:.1f}'
                     )
-
                     c2.metric(
                         label + " ALT",
                         f'%{(1-prediction[key])*100:.1f}'
                     )
 
-                st.divider()
                 st.subheader("🤝 KARŞILIKLI GOL")
 
                 c1, c2 = st.columns(2)
+                c1.metric("KG VAR", f'%{prediction["btts"]*100:.1f}')
+                c2.metric("KG YOK", f'%{(1-prediction["btts"])*100:.1f}')
 
-                c1.metric(
-                    "KG VAR",
-                    f'%{prediction["btts"]*100:.1f}'
-                )
-
-                c2.metric(
-                    "KG YOK",
-                    f'%{(1-prediction["btts"])*100:.1f}'
-                )
-
-                st.divider()
                 st.subheader("⏱️ İLK YARI")
 
                 c1, c2, c3 = st.columns(3)
+                c1.metric("İY 1", f'%{first_half["home"]*100:.1f}')
+                c2.metric("İY X", f'%{first_half["draw"]*100:.1f}')
+                c3.metric("İY 2", f'%{first_half["away"]*100:.1f}')
 
-                c1.metric(
-                    "İY 1",
-                    f'%{first_half["home"]*100:.1f}'
-                )
-
-                c2.metric(
-                    "İY X",
-                    f'%{first_half["draw"]*100:.1f}'
-                )
-
-                c3.metric(
-                    "İY 2",
-                    f'%{first_half["away"]*100:.1f}'
-                )
-
-                st.caption(
-                    "İlk yarı tahmini yaklaşık %45 gol dağılımı "
-                    "varsayımı kullanır; gerçek ilk yarı verisi değildir."
-                )
-
-                st.divider()
-                st.subheader("📈 SON MAÇ PERFORMANSI")
+                st.subheader("📈 SON 5 MAÇ")
 
                 c1, c2 = st.columns(2)
 
                 with c1:
-
-                    st.markdown("**" + home_team + "**")
-
-                    st.metric(
-                        "Son 5 maç puanı",
-                        home_stats["points"]
-                    )
-
-                    st.metric(
-                        "Son 10 maç puanı",
-                        home_general["points"]
-                    )
-
-                    st.write(
-                        "Form:",
-                        " - ".join(home_stats["form"])
-                    )
+                    st.write(home_team)
+                    st.metric("Atılan gol", f'{home_stats["scored"]:.2f}')
+                    st.metric("Yenilen gol", f'{home_stats["conceded"]:.2f}')
+                    st.write("Form:", " - ".join(home_stats["form"]))
 
                 with c2:
+                    st.write(away_team)
+                    st.metric("Atılan gol", f'{away_stats["scored"]:.2f}')
+                    st.metric("Yenilen gol", f'{away_stats["conceded"]:.2f}')
+                    st.write("Form:", " - ".join(away_stats["form"]))
 
-                    st.markdown("**" + away_team + "**")
+                st.subheader("📊 LİG ORTALAMASI")
 
-                    st.metric(
-                        "Son 5 maç puanı",
-                        away_stats["points"]
-                    )
+                c1, c2 = st.columns(2)
+                c1.metric("Ev sahibi gol ortalaması", f'{league_avg["home_goals"]:.2f}')
+                c2.metric("Deplasman gol ortalaması", f'{league_avg["away_goals"]:.2f}')
 
-                    st.metric(
-                        "Son 10 maç puanı",
-                        away_general["points"]
-                    )
-
-                    st.write(
-                        "Form:",
-                        " - ".join(away_stats["form"])
-                    )
-
-                st.divider()
                 st.subheader("🏅 ELO TAKIM GÜCÜ")
 
                 c1, c2 = st.columns(2)
+                c1.metric(home_team, f'{elo[home_team]:.0f}')
+                c2.metric(away_team, f'{elo[away_team]:.0f}')
 
-                c1.metric(
-                    home_team,
-                    f'{elo[home_team]:.0f}'
-                )
-
-                c2.metric(
-                    away_team,
-                    f'{elo[away_team]:.0f}'
-                )
-
-                st.divider()
                 st.subheader("🎯 EN OLASI 5 SKOR")
 
                 for (h, a), probability in prediction["top"]:
-
                     st.write(
-                        home_team
-                        + " "
-                        + str(h)
-                        + " - "
-                        + str(a)
-                        + " "
-                        + away_team
+                        f"{home_team} {h} - {a} {away_team}"
                     )
-
                     st.caption(
                         f"Olasılık: %{probability*100:.2f}"
                     )
 
                 st.info(
-                    "Tahminler istatistiksel olasılıklardır. "
-                    "Kesin sonuç garantisi vermez."
+                    "Tahminler istatistiksel olasılıklardır, "
+                    "kesin sonuç garantisi değildir."
                 )
 
-
-# ==========================================
-# TAKIM GÜÇLERİ
-# ==========================================
 
 with tab3:
 
@@ -864,13 +705,6 @@ with tab3:
             df.set_index("Takım")
         )
 
-
-# ==========================================
-# ALT BİLGİ
-# ==========================================
-
 st.divider()
 
-st.caption(
-    "FOOTBALL PREDICTOR PRO v2.1 | TÜRKÇE SÜRÜM"
-)
+st.caption("FOOTBALL PREDICTOR PRO v2.2 | TÜRKÇE SÜRÜM")
