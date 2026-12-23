@@ -7,21 +7,52 @@ import math
 from datetime import date, timedelta
 
 # =====================================
-# FOOTBALL PREDICTOR PRO
-# FREE EDITION
+# FUTBOL TAHMİN PRO
+# ÜCRETSİZ TÜRKÇE SÜRÜM
 # =====================================
 
 st.set_page_config(
-    page_title="Football Predictor Pro",
+    page_title="Futbol Tahmin Pro",
     page_icon="⚽",
     layout="wide"
 )
 
-st.title("⚽ FOOTBALL PREDICTOR PRO")
-st.caption("Football Analysis & Prediction Dashboard")
+# =====================================
+# TASARIM
+# =====================================
+
+st.markdown("""
+<style>
+.stApp {
+    background-color: #0b1220;
+    color: #ffffff;
+}
+section[data-testid="stSidebar"] {
+    background-color: #111c2d;
+}
+h1, h2, h3 {
+    color: #ffffff !important;
+}
+div[data-testid="stMetric"] {
+    background: #17243a;
+    padding: 15px;
+    border-radius: 12px;
+    border: 1px solid #263b57;
+}
+div.stButton > button {
+    border-radius: 10px;
+    font-weight: bold;
+}
+</style>
+""", unsafe_allow_html=True)
+
+st.title("⚽ FUTBOL TAHMİN PRO")
+st.caption("Profesyonel Futbol Analiz ve Tahmin Platformu")
+
+st.divider()
 
 # =====================================
-# DATA SOURCE
+# VERİ KAYNAĞI
 # =====================================
 
 BASE_URL = (
@@ -31,18 +62,18 @@ BASE_URL = (
 
 SEASON_CODE = "2627"
 
-LEAGUES = {
-    "Premier League": "ENG_1_premier-league",
-    "La Liga": "ESP_1_la-liga",
-    "Champions League": "UEFA_1_champions-league",
-    "Serie A": "ITA_1_serie-a",
-    "Bundesliga": "GER_1_bundesliga",
-    "Turkish Super Lig": "TUR_1_super-lig",
-    "Ligue 1": "FRA_1_ligue-1"
+LIGLER = {
+    "İngiltere Premier Lig": "ENG_1_premier-league",
+    "İspanya La Liga": "ESP_1_la-liga",
+    "UEFA Şampiyonlar Ligi": "UEFA_1_champions-league",
+    "İtalya Serie A": "ITA_1_serie-a",
+    "Almanya Bundesliga": "GER_1_bundesliga",
+    "Türkiye Süper Lig": "TUR_1_super-lig",
+    "Fransa Ligue 1": "FRA_1_ligue-1"
 }
 
 # =====================================
-# CSV DOWNLOAD
+# CSV İNDİRME
 # =====================================
 
 @st.cache_data(ttl=3600)
@@ -86,7 +117,7 @@ def get_league_data(league_folder):
 
     if error1 and error2:
         return None, None, (
-            "Veri dosyaları alınamadı. "
+            "Veriler alınamadı. "
             "Kaynakta dosya bulunmuyor olabilir. "
             + error1
         )
@@ -95,7 +126,7 @@ def get_league_data(league_folder):
 
 
 # =====================================
-# CSV HELPERS
+# TARİH VE SKOR YARDIMCILARI
 # =====================================
 
 def parse_date(value):
@@ -124,7 +155,7 @@ def get_score(match):
 
 
 # =====================================
-# FIXTURES
+# FİKSTÜRLER
 # =====================================
 
 def get_matches(results, fixtures, start_date, end_date):
@@ -181,7 +212,7 @@ def get_matches(results, fixtures, start_date, end_date):
 
 
 # =====================================
-# TEAM STATISTICS
+# TAKIM İSTATİSTİKLERİ
 # =====================================
 
 def get_team_stats(team, results, before_date):
@@ -246,7 +277,7 @@ def get_team_stats(team, results, before_date):
 
 
 # =====================================
-# POISSON MODEL
+# POISSON TAHMİN MODELİ
 # =====================================
 
 def poisson(mean, goals):
@@ -314,69 +345,68 @@ def predict(home_xg, away_xg):
 
 
 # =====================================
-# SIDEBAR
+# YAN MENÜ
 # =====================================
 
-st.sidebar.title("⚙️ SETTINGS")
+st.sidebar.title("⚙️ AYARLAR")
 
-league_name = st.sidebar.selectbox(
-    "Select League",
-    list(LEAGUES.keys())
+lig_adi = st.sidebar.selectbox(
+    "Lig Seçimi",
+    list(LIGLER.keys())
 )
 
-today = date.today()
+bugun = date.today()
 
-start_date = st.sidebar.date_input(
-    "Start Date",
-    value=today
+baslangic = st.sidebar.date_input(
+    "Başlangıç Tarihi",
+    value=bugun
 )
 
-end_date = st.sidebar.date_input(
-    "End Date",
-    value=today + timedelta(days=7)
+bitis = st.sidebar.date_input(
+    "Bitiş Tarihi",
+    value=bugun + timedelta(days=7)
 )
 
 st.sidebar.info(
-    "Data season: 2026/2027"
+    "Sezon: 2026/2027"
 )
 
 st.sidebar.caption(
-    "Free CSV data source"
+    "Ücretsiz CSV Veri Kaynağı"
 )
 
-
 # =====================================
-# TABS
+# SEKME MENÜSÜ
 # =====================================
 
 tab1, tab2, tab3 = st.tabs([
-    "📅 Fixtures",
-    "🎯 Predictions",
-    "📊 System"
+    "📅 FİKSTÜRLER",
+    "🎯 MAÇ TAHMİNLERİ",
+    "📊 SİSTEM"
 ])
 
 
 # =====================================
-# FIXTURE TAB
+# FİKSTÜR EKRANI
 # =====================================
 
 with tab1:
 
-    st.header("📅 Automatic Fixtures")
+    st.header("📅 Otomatik Maç Fikstürleri")
 
-    if end_date < start_date:
+    if bitis < baslangic:
 
-        st.error("Invalid date range.")
+        st.error("Geçersiz tarih aralığı.")
 
     elif st.button(
-        "🔄 GET FIXTURES",
+        "🔄 FİKSTÜRLERİ GETİR",
         type="primary"
     ):
 
-        with st.spinner("Downloading football data..."):
+        with st.spinner("Futbol verileri indiriliyor..."):
 
             results, fixtures, error = get_league_data(
-                LEAGUES[league_name]
+                LIGLER[lig_adi]
             )
 
         if error:
@@ -391,28 +421,28 @@ with tab1:
             matches = get_matches(
                 results,
                 fixtures,
-                start_date,
-                end_date
+                baslangic,
+                bitis
             )
 
             st.session_state["results"] = results
             st.session_state["matches"] = matches
-            st.session_state["selected_league"] = league_name
+            st.session_state["selected_league"] = lig_adi
 
             st.success(
-                str(len(matches)) + " matches found."
+                str(len(matches)) + " maç bulundu."
             )
 
             if not matches:
                 st.info(
-                    "No matches found in this date range."
+                    "Bu tarih aralığında maç bulunamadı."
                 )
 
     matches = st.session_state.get("matches", [])
 
     if (
         matches
-        and st.session_state.get("selected_league") == league_name
+        and st.session_state.get("selected_league") == lig_adi
     ):
 
         for match in matches:
@@ -421,13 +451,13 @@ with tab1:
                 match["home"] + " - " + match["away"]
             ):
 
-                st.write("Date:", match["date"])
-                st.write("Time:", match["time"])
+                st.write("Tarih:", match["date"])
+                st.write("Saat:", match["time"] or "Belirtilmemiş")
 
                 if match["played"]:
 
                     st.success(
-                        "Finished: "
+                        "Maç Sonucu: "
                         + str(match["home_goals"])
                         + " - "
                         + str(match["away_goals"])
@@ -435,23 +465,23 @@ with tab1:
 
                 else:
 
-                    st.info("Not started")
+                    st.info("Maç Henüz Oynanmadı")
 
 
 # =====================================
-# PREDICTION TAB
+# TAHMİN EKRANI
 # =====================================
 
 with tab2:
 
-    st.header("🎯 Automatic Match Analysis")
+    st.header("🎯 Otomatik Maç Analizi")
 
     matches = st.session_state.get("matches", [])
 
     results = st.session_state.get("results", [])
 
     if (
-        st.session_state.get("selected_league") != league_name
+        st.session_state.get("selected_league") != lig_adi
     ):
         matches = []
         results = []
@@ -464,13 +494,13 @@ with tab2:
     if not upcoming:
 
         st.warning(
-            "First load fixtures containing upcoming matches."
+            "Önce yaklaşan maçları içeren fikstürleri yükleyin."
         )
 
     else:
 
         selected = st.selectbox(
-            "Select match",
+            "Analiz Edilecek Maçı Seçin",
             upcoming,
             format_func=lambda i: (
                 matches[i]["home"]
@@ -482,7 +512,7 @@ with tab2:
         match = matches[selected]
 
         if st.button(
-            "⚽ ANALYZE MATCH",
+            "⚽ MAÇI ANALİZ ET",
             type="primary",
             use_container_width=True
         ):
@@ -494,7 +524,7 @@ with tab2:
                 match["date"]
             )
 
-            with st.spinner("Analyzing recent matches..."):
+            with st.spinner("Son maçlar analiz ediliyor..."):
 
                 home_stats = get_team_stats(
                     home_team,
@@ -511,8 +541,8 @@ with tab2:
             if home_stats is None or away_stats is None:
 
                 st.error(
-                    "Not enough historical match data. "
-                    "At least three previous matches are required."
+                    "Yeterli geçmiş maç verisi bulunamadı. "
+                    "En az üç önceki maç gereklidir."
                 )
 
             else:
@@ -538,80 +568,80 @@ with tab2:
                     away_xg
                 )
 
-                st.success("Analysis complete!")
+                st.success("Maç analizi tamamlandı!")
 
                 st.subheader(
                     home_team + " - " + away_team
                 )
 
-                st.subheader("📊 Team Statistics")
+                st.subheader("📊 Takım İstatistikleri")
 
                 c1, c2 = st.columns(2)
 
                 c1.metric(
-                    home_team + " matches",
+                    home_team + " Maç Sayısı",
                     home_stats["matches"]
                 )
 
                 c2.metric(
-                    away_team + " matches",
+                    away_team + " Maç Sayısı",
                     away_stats["matches"]
                 )
 
                 c1, c2 = st.columns(2)
 
                 c1.metric(
-                    home_team + " scored",
+                    home_team + " Attığı Gol Ortalaması",
                     f'{home_stats["scored"]:.2f}'
                 )
 
                 c2.metric(
-                    away_team + " scored",
+                    away_team + " Attığı Gol Ortalaması",
                     f'{away_stats["scored"]:.2f}'
                 )
 
                 c1, c2 = st.columns(2)
 
                 c1.metric(
-                    home_team + " conceded",
+                    home_team + " Yediği Gol Ortalaması",
                     f'{home_stats["conceded"]:.2f}'
                 )
 
                 c2.metric(
-                    away_team + " conceded",
+                    away_team + " Yediği Gol Ortalaması",
                     f'{away_stats["conceded"]:.2f}'
                 )
 
-                st.subheader("⚽ Expected Goals")
+                st.subheader("⚽ Beklenen Goller (xG)")
 
                 c1, c2 = st.columns(2)
 
                 c1.metric(home_team, f"{home_xg:.2f}")
                 c2.metric(away_team, f"{away_xg:.2f}")
 
-                st.subheader("🏆 1X2")
+                st.subheader("🏆 Maç Sonucu Olasılıkları")
 
                 c1, c2, c3 = st.columns(3)
 
-                c1.metric("Home Win", f"%{home*100:.1f}")
-                c2.metric("Draw", f"%{draw*100:.1f}")
-                c3.metric("Away Win", f"%{away*100:.1f}")
+                c1.metric("MS 1 - Ev Sahibi", f"%{home*100:.1f}")
+                c2.metric("MS X - Beraberlik", f"%{draw*100:.1f}")
+                c3.metric("MS 2 - Deplasman", f"%{away*100:.1f}")
 
-                st.subheader("🥅 Over / Under 2.5")
-
-                c1, c2 = st.columns(2)
-
-                c1.metric("Over 2.5", f"%{over*100:.1f}")
-                c2.metric("Under 2.5", f"%{(1-over)*100:.1f}")
-
-                st.subheader("🤝 Both Teams To Score")
+                st.subheader("🥅 2.5 Gol Alt / Üst")
 
                 c1, c2 = st.columns(2)
 
-                c1.metric("BTTS Yes", f"%{btts*100:.1f}")
-                c2.metric("BTTS No", f"%{(1-btts)*100:.1f}")
+                c1.metric("2.5 Gol Üst", f"%{over*100:.1f}")
+                c2.metric("2.5 Gol Alt", f"%{(1-over)*100:.1f}")
 
-                st.subheader("🎯 Top 5 Correct Scores")
+                st.subheader("🤝 Karşılıklı Gol")
+
+                c1, c2 = st.columns(2)
+
+                c1.metric("KG Var", f"%{btts*100:.1f}")
+                c2.metric("KG Yok", f"%{(1-btts)*100:.1f}")
+
+                st.subheader("🎯 En Olası 5 Doğru Skor")
 
                 for (h, a), probability in top:
 
@@ -626,45 +656,45 @@ with tab2:
                     )
 
                     st.caption(
-                        f"Probability: %{probability*100:.2f}"
+                        f"Gerçekleşme olasılığı: %{probability*100:.2f}"
                     )
 
                 st.info(
-                    "Predictions are statistical estimates, "
-                    "not guaranteed results."
+                    "Tahminler istatistiksel olasılıklardır. "
+                    "Kesin sonuç garantisi vermez."
                 )
 
 
 # =====================================
-# SYSTEM TAB
+# SİSTEM EKRANI
 # =====================================
 
 with tab3:
 
-    st.header("📊 Football Predictor Pro")
+    st.header("📊 Futbol Tahmin Pro")
 
-    st.subheader("Supported Leagues")
+    st.subheader("Desteklenen Ligler")
 
-    for league in LEAGUES:
+    for league in LIGLER:
         st.write("⚽", league)
 
     st.divider()
 
-    st.subheader("Features")
+    st.subheader("Sistem Özellikleri")
 
-    st.write("""
-    - Automatic fixtures
-    - Historical match statistics
-    - Last 5 matches
-    - 1X2 predictions
-    - Correct score probabilities
-    - Over / Under 2.5
-    - BTTS
-    - Poisson prediction model
+    st.markdown("""
+    - Otomatik maç fikstürleri
+    - Geçmiş maç istatistikleri
+    - Son 5 maç analizi
+    - MS 1 / X / 2 tahminleri
+    - Doğru skor olasılıkları
+    - 2.5 Gol Alt / Üst
+    - Karşılıklı Gol Var / Yok
+    - Poisson tahmin modeli
     """)
 
     st.divider()
 
     st.caption(
-        "Football Predictor Pro | Free Edition"
+        "Futbol Tahmin Pro | Ücretsiz Sürüm"
     )
