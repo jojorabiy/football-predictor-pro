@@ -244,7 +244,7 @@ with tab1:
             st.success(
                 f"{len(fixtures)} maç bulundu."
             )
-
+st.session_state["fixtures"] = fixtures
             for match in fixtures:
 
                 home = match["teams"]["home"]["name"]
@@ -272,112 +272,130 @@ with tab1:
                     else:
                         st.write("Maç henüz başlamadı.")
 
+
+
 # PREDICTIONS
 with tab2:
+    st.header("🎯 Otomatik Maç Analizi")
 
-    st.header("🎯 Maç Tahmin Merkezi")
+    fixtures = st.session_state.get("fixtures", [])
 
-    st.info(
-        "Bu bölümde şimdilik takım istatistiklerini "
-        "manuel girebilirsin. Otomatik istatistik "
-        "bağlantısı sonraki geliştirmede eklenecek."
-    )
+    if not fixtures:
+        st.warning(
+            "Önce Otomatik Fikstür sekmesinden maçları getir."
+        )
+    else:
+        options = {
+            i: f'{m["teams"]["home"]["name"]} - '
+               f'{m["teams"]["away"]["name"]}'
+            for i, m in enumerate(fixtures)
+        }
 
-    col1, col2 = st.columns(2)
-
-    with col1:
-        home_team = st.text_input(
-            "Ev sahibi",
-            "Galatasaray"
+        selected = st.selectbox(
+            "Analiz edilecek maçı seç",
+            list(options.keys()),
+            format_func=lambda x: options[x]
         )
 
-        home_scored = st.number_input(
-            "Ev sahibi attığı gol ortalaması",
-            0.0, 10.0, 1.7, 0.1
-        )
+        match = fixtures[selected]
 
-        home_conceded = st.number_input(
-            "Ev sahibi yediği gol ortalaması",
-            0.0, 10.0, 1.0, 0.1
-        )
+        if st.button("⚽ OTOMATİK ANALİZ ET",
+                     type="primary",
+                     use_container_width=True):
 
-    with col2:
-        away_team = st.text_input(
-            "Deplasman",
-            "Fenerbahçe"
-        )
+            home_id = match["teams"]["home"]["id"]
+            away_id = match["teams"]["away"]["id"]
 
-        away_scored = st.number_input(
-            "Deplasman attığı gol ortalaması",
-            0.0, 10.0, 1.3, 0.1
-        )
-
-        away_conceded = st.number_input(
-            "Deplasman yediği gol ortalaması",
-            0.0, 10.0, 1.2, 0.1
-        )
-
-    if st.button(
-        "⚽ MAÇI ANALİZ ET",
-        type="primary",
-        use_container_width=True
-    ):
-
-        if not home_team.strip() or not away_team.strip():
-            st.error("Takım isimlerini gir.")
-
-        else:
-            home_xg = max(
-                0.05,
-                (home_scored + away_conceded) / 2 * 1.07
+            match_date = date.fromisoformat(
+                match["fixture"]["date"][:10]
             )
+            before_date = match_date - timedelta(days=1)
 
-            away_xg = max(
-                0.05,
-                (away_scored + home_conceded) / 2
-            )
+            with st.spinner("Son 5 maç analiz ediliyor..."):
 
-            home, draw, away, over, btts, top = predict(
-                home_xg, away_xg
-            )
-
-            st.subheader(
-                f"{home_team} - {away_team}"
-            )
-
-            st.metric(
-                "Beklenen gol",
-                f"{home_xg:.2f} - {away_xg:.2f}"
-            )
-
-            c1, c2, c3 = st.columns(3)
-
-            c1.metric("1", f"{home:.1%}")
-            c2.metric("X", f"{draw:.1%}")
-            c3.metric("2", f"{away:.1%}")
-
-            c1, c2 = st.columns(2)
-
-            c1.metric("Üst 2.5", f"{over:.1%}")
-            c2.metric("Alt 2.5", f"{1-over:.1%}")
-
-            c1, c2 = st.columns(2)
-
-            c1.metric("KG Var", f"{btts:.1%}")
-            c2.metric("KG Yok", f"{1-btts:.1%}")
-
-            st.subheader("En olası skorlar")
-
-            for (h, a), probability in top:
-                st.write(
-                    f"{home_team} {h} - {a} {away_team}: "
-                    f"%{probability*100:.2f}"
+                home_stats = get_last5_stats(
+                    home_id, str(before_date)
                 )
 
-            st.caption(
-                "Bunlar girilen örnek istatistiklere dayalı "
-                "olasılıklardır; kesin sonuç değildir."
-            )
+                away_stats = get_last5_stats(
+                    away_id, str(before_date)
+                )
+
+            if not home_stats or not away_stats:
+                st.error(
+                    "Takım istatistikleri alınamadı. "
+                    "API sezon erişimini ve istek limitini kontrol et."
+                )
+
+            else:
+                home_xg = max(
+                    0.05,
+                    (home_stats["scored"] +
+                     away_stats["conceded"]) / 2
+                )
+
+                away_xg = max(
+                    0.05,
+                    (away_stats["scored"] +
+                     home_stats["conceded"]) / 2
+                )
+
+                home, draw, away, over, btts, top = predict(
+                    home_xg, away_xg
+                )
+
+                st.success("Takım analizleri tamamlandı.")
+
+                c1, c2 = st.columns(2)
+
+                c1.metric(
+                    "Ev sahibi gol ortalaması",
+                    f'{home_stats["scored"]:.2f}'
+                )
+
+                c2.metric(
+                    "Deplasman gol ortalaması",
+                    f'{away_stats["scored"]:.2f}'
+                )
+
+                st.subheader("📊 1X2 Tahminleri")
+
+                c1, c2, c3 = st.columns(3)
+
+                c1.metric("1", f"%{home*100:.1f}")
+                c2.metric("X", f"%{draw*100:.1f}")
+                c3.metric("2", f"%{away*100:.1f}")
+
+                st.subheader("⚽ Alt / Üst 2.5")
+
+                c1, c2 = st.columns(2)
+
+                c1.metric("Üst 2.5", f"%{over*100:.1f}")
+                c2.metric("Alt 2.5", f"%{(1-over)*100:.1f}")
+
+                st.subheader("🥅 Karşılıklı Gol")
+
+                c1, c2 = st.columns(2)
+
+                c1.metric("KG Var", f"%{btts*100:.1f}")
+                c2.metric("KG Yok", f"%{(1-btts)*100:.1f}")
+
+                st.subheader("🎯 En olası skorlar")
+
+                for (h, a), probability in top:
+                    st.write(
+                        f'{match["teams"]["home"]["name"]} '
+                        f'{h} - {a} '
+                        f'{match["teams"]["away"]["name"]}: '
+                        f'%{probability*100:.2f}'
+                    )
+
+                st.caption(
+                    "Tahminler son maçlardaki gol ortalamalarına "
+                    "dayalı matematiksel olasılıklardır. "
+                    "Kesin sonuç garantisi yoktur."
+                )
+
 
 # SYSTEM
 with tab3:
